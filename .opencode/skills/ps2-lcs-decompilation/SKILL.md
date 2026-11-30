@@ -1900,3 +1900,72 @@ Target and `FEI_CHA` Change Team. The row builder is `0x345dd8`, which picks
 the items by page. The item drawer is `0x345ba0`. No item explains how to
 change a setting value. Before you port other PC hint text, check the PS2
 GXT for the key first.
+
+## Reference: objects attached to cars
+
+Opcode pair `ATTACH_OBJECT_TO_CAR` and `DETACH_OBJECT_FROM_CAR` (script ids
+1618 and 1619). Six missions use them: `MAC2`, `MAC4`, `NEDS2`, `NEDS4`,
+`SALH5` and `DONH5` ("Bringing the House Down", three bombs in a Rumpo).
+Every attach site turns the object's collision off with
+`SET_OBJECT_COLLISION 0`, before or right after the attach. After the detach,
+the script moves the object with `SET_OBJECT_COORDINATES` and turns collision
+back on.
+
+| PS2 address | What it does |
+|---|---|
+| `0x2736b0` | Opcode 1618. Reads 5 parameters and calls `0x221b70`. |
+| `0x221b70` | Attach. Stores the entity at `object+0x1c8`, registers the reference, copies the offset to `+0x1d0`, sets `+0x1c4` (`m_pCollidingEntity`), makes a static object dynamic, calls `0x221c40`. |
+| `0x221c30` | Detach. Clears `+0x1c4` and `+0x1c8`. |
+| `0x221c40` | Update. Sets the position to `entity.pos + Multiply3x3(entity.matrix, offset)`. For a vehicle or object, it copies move speed and turn speed. |
+| `0x2202c8` | `CObject::ProcessControl` returns at once while attached. |
+| `0x176ce0` | `CWorld::Process`. The last moving-list loop calls `0x221c40`. |
+
+The fourth word that PS2 copies with the offset is padding. The object keeps
+the vehicle's last speed after detach. `DONH5` waits for `IS_PLAYER_STOPPED`
+before it detaches. The 3DS side is in the `relcs-object-attachment` skill.
+See `git log --grep="ATTACH_OBJECT_TO_CAR"`.
+
+## Reference: radio tracks and PlayerInCar
+
+- **Display jump table.** `0x3aca00` has 66 entries, indexed by the frontend
+  track (`0x16a668`). The only reference to the `FEA_NON` string is at
+  `0x16aafc`. Tracks 0-9 print the station name. Tracks 10-22 print
+  `FEA_NON` ("RADIO OFF"). Track 23 and above print nothing. That includes
+  police (24), taxi (25), news, cutscene and `NO_TRACK`. Track 23 is
+  `STREAMED_SOUND_AMBSIL_AMBIENT`. Track 65
+  (`STREAMED_SOUND_MISSION_COMPLETED`) has its own entry and prints no name.
+- **`cMusicManager::PlayerInCar` (`0x16a050`)** returns false in these cases:
+  - there is no player vehicle (`FindVehicleOfPlayer` `0x19e790`)
+  - the ped state is `PED_DRAG_FROM_CAR`, `PED_EXIT_CAR` or `PED_ARRESTED`
+  - the vehicle status is `STATUS_WRECKED`
+  - the model is 0xa2 (`MI_RHINO`) or 0xc5 (`MI_TRAIN`)
+  - one of two player ped flags is set
+- **Ped flag offsets.** The `CPed` bit-field in `Ped.h` starts at `0x194` on
+  PS2. `bCanAttackPlayerWithCops` at `0x1a1` bit 0 supports it. Counting
+  bits: `+0x198 & 0x1000000` (byte `0x19b` bit 0) is `bKnockedUpIntoAir`, and
+  `+0x1a0 & 8` is `bKnockedOffBike`. Use this method to map any other
+  decompiled flag test to a `Ped.h` name.
+
+The 3DS side is in the `relcs-train-parity` skill.
+
+## Reference: subway level swap, culling and train data
+
+- **Level swap.** `LoadBigBuildingsWhenNeeded` (`0x18b760`) ends with
+  `0x1fdce0`. It switches the world stream to the LVZ file of the level.
+  Level 4 is `UNDERG.LVZ`. The SD data of the port has no `UNDERG` file, so
+  reLCS skips the swap for `LEVEL_UNDERGROUND`. Before you port PS2 level
+  logic, check whether the SD data has the file that the PS2 code loads.
+- **Subway culling.** `CCullZones::Update` (`0x352590`) keeps the subway
+  visible when the camera is below z 5. The camera position comes from
+  `0x28d7b0` (`TheCamera + 0xb60`). `0x3529b0` is `MarkSubwayAsInvisible`.
+  It writes `bIsVisible` for buildings and treadables with `bIsSubway`, and
+  for trains other than the El.
+- **Train tables.** The subway station table is at `0x39a4b0`: `{57, 1389.5,
+  2333.5, 3988}`. The El table is at `0x39a4a0`: `{873, 1522, 2481}`. The
+  subway track nodes are in `GAME.DTZ` (556 nodes at decompressed offset
+  `0x4165b0`) and match `DATA/PATHS/TRACKS2.DAT` after its 0.9 centering.
+  `CTrain::ProcessControl` (`0x323430`) builds the "Next Stop" and "Current
+  Stop" text itself.
+
+The 3DS side is in the `relcs-3ds-underground-zones` and `relcs-train-parity`
+skills.
