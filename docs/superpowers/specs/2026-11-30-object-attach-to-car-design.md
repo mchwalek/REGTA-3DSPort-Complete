@@ -26,7 +26,12 @@ the back of it.
 
 Five other missions also use `ATTACH_OBJECT_TO_CAR`: `MAC2` (Big Rumble in
 Little China), `MAC4` (Dead Meat), `NEDS2` (The Passion Of The Heist),
-`NEDS4` (False Idols) and `SALH5` (The Sicilian Gambit).
+`NEDS4` (False Idols) and `SALH5` (The Sicilian Gambit). Every attach site
+in all six missions turns the object's collision off with
+`SET_OBJECT_COLLISION 0`, before the attach or right after it (`main.scm`
+`0xc463e`/`0xc472a`/`0xc4820` MAC2, `0xcb19d` MAC4, `0x113398` NEDS2,
+`0x11696f` NEDS4, `0x12849e` SALH5, `0x136c23` DONH5). An attached object
+therefore never pushes peds or the player while it rides along.
 
 ## Root cause in reLCS
 
@@ -103,7 +108,9 @@ Stories only.
   the destructor does the same for an attached object. PS2 only clears the
   fields and leaves the stale reference to `PruneAllReferencesInWorld`.
   Freeing it at once is safe and keeps the reference pool from filling.
-  Cost if wrong: none; the observable state matches PS2.
+  For the same reason, attaching an attached object to a different entity
+  frees the reference on the first one. Cost if wrong: none; the observable
+  state matches PS2.
 - Ruling: keep the attachment out of saves. `CPools::SaveObjectPool` writes
   objects field by field, so the new fields do not change the save format
   (AGENTS.md landmine 17 is about raw `CPed`/`CPlayerPed` blobs). Missions
@@ -128,6 +135,9 @@ A host-compiled test (`scripts/tests/test_object_attach_to_car.py` with
   no longer static, is on the moving list, registers a reference and sets
   `m_pCollidingEntity`.
 - attach with a null entity: nothing changes.
+- attach to a second vehicle frees the reference on the first.
+- when the vehicle is deleted (`ResolveReferences`), `m_pAttachedTo` becomes
+  null and the object stops following.
 - after the vehicle moves and turns 90 degrees, `PositionAttachedObject`
   places the object at the new rotated offset and copies both speeds.
 - detach clears both pointers and the reference; a later
@@ -135,8 +145,14 @@ A host-compiled test (`scripts/tests/test_object_attach_to_car.py` with
 
 It also checks that the two `Script10.cpp` cases call the methods, that
 `CObject::ProcessControl` returns early for attached objects, and that
-`CWorld::Process` calls `PositionAttachedObject`.
+`CWorld::Process` calls `PositionAttachedObject` after the last
+`ProcessShift`, so the object follows the vehicle's final position.
 
 On hardware: start "Bringing the House Down", get into the van and look
 into the cargo area from the follow camera; three bombs must ride along. At
-the house they must be placed as before.
+the house the bombs must stay where the script puts them, also after Toni
+walks into them. They are no longer static after the detach (PS2 does the
+same), so a fall or a tip here would show up as a difference from the old
+build. The detach keeps the speed the bombs copied from the van, and
+`Teleport` does not clear it, but `DONH5` waits for `IS_PLAYER_STOPPED`
+(`0x137448`) before the detach, so that speed is close to zero.

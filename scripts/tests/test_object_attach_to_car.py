@@ -12,6 +12,8 @@ SCENARIOS = [
     "attach_places_and_unstatics",
     "attach_null_does_nothing",
     "attach_twice_one_reference",
+    "attach_to_second_car_releases_first",
+    "car_deleted_stops_following",
     "follows_vehicle_and_copies_speed",
     "detach_clears",
     "detach_unattached_noop",
@@ -63,7 +65,8 @@ class TestObjectAttachWiring(unittest.TestCase):
 
     def test_world_process_positions_attached_objects(self):
         body = strip_comments(extract_function(read_source("stories/src/core/World.cpp"), "CWorld::Process(void)"))
-        self.assertIn("PositionAttachedObject();", body)
+        # After the collision and shift passes, so the bombs follow the van's final position.
+        self.assertGreater(body.index("PositionAttachedObject();"), body.rindex("ProcessShift();"))
 
 
 if __name__ == "__main__":

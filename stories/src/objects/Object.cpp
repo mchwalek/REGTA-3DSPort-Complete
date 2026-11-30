@@ -866,6 +866,8 @@ CObject::AttachObjectToEntity(CEntity *entity, const CVector &offset)
 {
 	if (!entity)
 		return;
+	if (m_pAttachedTo && m_pAttachedTo != entity)
+		m_pAttachedTo->CleanUpOldReference(&m_pAttachedTo);
 	m_pAttachedTo = entity;
 	m_pAttachedTo->RegisterReference(&m_pAttachedTo);
 	m_vecAttachOffset = offset;

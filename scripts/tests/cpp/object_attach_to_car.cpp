@@ -40,6 +40,12 @@ struct CEntity {
 		for (int i = 0; i < numRefs; i++)
 			if (refs[i] == pent) { refs[i] = refs[--numRefs]; return; }
 	}
+	// What ~CEntity does through CEntity::ResolveReferences.
+	void ResolveReferences() {
+		for (int i = 0; i < numRefs; i++)
+			if (*refs[i] == this) *refs[i] = nil;
+		numRefs = 0;
+	}
 };
 
 struct CPhysical : CEntity {
@@ -118,6 +124,30 @@ static void attach_twice_one_reference() {
 	assert(Near(bomb.m_matrix.pos, CVector(11.5f, 20.2f, 4.6f)));
 }
 
+static void attach_to_second_car_releases_first() {
+	CVehicle van, other;
+	SetupVan(van);
+	SetupVan(other);
+	CObject bomb;
+	bomb.AttachObjectToEntity(&van, CVector(0.1f, -2.0f, -0.4f));
+	bomb.AttachObjectToEntity(&other, CVector(0.1f, -2.0f, -0.4f));
+	assert(van.numRefs == 0);
+	assert(other.numRefs == 1 && other.refs[0] == &bomb.m_pAttachedTo);
+	assert(bomb.m_pAttachedTo == &other);
+}
+
+static void car_deleted_stops_following() {
+	CVehicle van;
+	SetupVan(van);
+	CObject bomb;
+	bomb.AttachObjectToEntity(&van, CVector(0.1f, -2.0f, -0.4f));
+	van.ResolveReferences();
+	assert(bomb.m_pAttachedTo == nil);
+	bomb.m_matrix.pos = CVector(100.0f, 200.0f, 10.0f);
+	bomb.PositionAttachedObject();
+	assert(Near(bomb.m_matrix.pos, CVector(100.0f, 200.0f, 10.0f)));
+}
+
 static void follows_vehicle_and_copies_speed() {
 	CVehicle van;
 	SetupVan(van);
@@ -166,6 +196,8 @@ int main(int argc, char **argv) {
 	SCENARIO(attach_places_and_unstatics)
 	SCENARIO(attach_null_does_nothing)
 	SCENARIO(attach_twice_one_reference)
+	SCENARIO(attach_to_second_car_releases_first)
+	SCENARIO(car_deleted_stops_following)
 	SCENARIO(follows_vehicle_and_copies_speed)
 	SCENARIO(detach_clears)
 	SCENARIO(detach_unattached_noop)
