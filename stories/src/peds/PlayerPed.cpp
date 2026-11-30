@@ -112,6 +112,10 @@ RestorePlayerVehicleInvariant(CPlayerPed *player)
 	}
 	if (!vehicle)
 		return;
+	/* PS2 PedSetInTrainCB (0x3178f8) gives a train passenger no seat animation.
+	 * Do not apply the car seat animation to the player in a train. */
+	if (vehicle->IsTrain())
+		return;
 	/* SetArrestPlayer deliberately leaves the player registered as the vehicle's
 	 * occupant while switching the ped to PED_ARRESTED.  Do not mistake that
 	 * temporary mismatch for the post-cutscene standing-in-car bug: restoring
