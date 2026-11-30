@@ -14,6 +14,10 @@
 #include "HandlingMgr.h"
 #include "Train.h"
 #include "AudioScriptObject.h"
+#include "Font.h"
+#include "Frontend.h"
+#include "Hud.h"
+#include "Text.h"
 
 #define TRAIN_SPEED (15.0f)
 #define TRAIN_SLOWDOWN_DISTANCE (40.0f)
@@ -30,7 +34,7 @@ static float EngineTrackSpeed[2];
 
 static CTrainNode* pTrackNodes_S;
 static int16 NumTrackNodes_S;
-static float StationDist_S[4] = { 55.0f, 1388.0f, 2337.0f, 3989.0f };
+static float StationDist_S[4] = { 57.0f, 1389.5f, 2333.5f, 3988.0f };	// PS2 0x39a4b0
 static float TotalLengthOfTrack_S;
 static float TotalDurationOfTrack_S;
 static CTrainInterpolationLine aLineBits_S[18];
@@ -41,6 +45,46 @@ CVector CTrain::aStationCoors[3];
 CVector CTrain::aStationCoors_S[4];
 
 static bool bTrainArrivalAnnounced[3] = {false, false, false};
+
+enum { TRAIN_STATION_TEXT_NONE = -1, TRAIN_STATION_TEXT_NEXT, TRAIN_STATION_TEXT_CURRENT };
+
+static const char *ElStationTextKeys[3] = { "TRAIN_3", "TRAIN_2", "TRAIN_1" };
+static const char *SubwayStationTextKeys[4] = { "SUBWAY4", "SUBWAY2", "SUBWAY1", "SUBWAY3" };
+
+static wchar TrainStationText[128];
+static uint32 TrainStationTextFrame = 0xFFFFFFFF;
+
+// PS2 CTrain::ProcessControl (0x323430): select the station text from the rear track position of the wagon.
+// Returns the text type and writes the index of the next station.
+static int32
+FindTrainStationText(float trackPositionRear, float curNodeT, float lastNodeT, const float *stationDists, int32 numStations, int32 *station)
+{
+	float bestAhead = 99999.9f;
+	float stationPos = 0.0f;
+	*station = -1;
+	for(int32 i = 0; i < numStations; i++){
+		float pos = stationDists[i] + 15.0f;
+		if(i == 0 && stationDists[0] < curNodeT)
+			pos = lastNodeT + stationDists[0] + 1.0f;
+		float ahead = pos - curNodeT;
+		if(ahead > 0.0f && ahead < bestAhead){
+			*station = i;
+			stationPos = pos;
+			bestAhead = ahead;
+		}
+	}
+	if(*station < 0)
+		return TRAIN_STATION_TEXT_NONE;
+
+	int32 prev = *station == 0 ? numStations - 1 : *station - 1;
+	float mid = stationPos - (stationPos - stationDists[prev]) * 0.5f;
+	float wagonPos = trackPositionRear + 15.0f;
+	if(mid - 300.0f < wagonPos && wagonPos < mid)
+		return TRAIN_STATION_TEXT_NEXT;
+	if(stationPos - 30.0f < wagonPos && wagonPos < stationPos)
+		return TRAIN_STATION_TEXT_CURRENT;
+	return TRAIN_STATION_TEXT_NONE;
+}
 
 CTrain::CTrain(int32 id, uint8 CreatedBy)
  : CVehicle(CreatedBy)
@@ -147,6 +191,22 @@ CTrain::ProcessControl(void)
 		dist += totalLengthOfTrack;
 	float f = (trackPositionRear - trackNodes[m_nCurTrackNode].t)/dist;
 	CVector posRear = (1.0f - f)*trackNodes[m_nCurTrackNode].p + f*trackNodes[nextTrackNode].p;
+
+	// PS2 0x323430: the train of the player shows the next or current station when no zone name shows.
+	if(this == FindPlayerTrain() && CHud::m_ZoneState == 0){
+		bool subway = m_nTrackId == TRACK_SUBWAY;
+		int32 station;
+		int32 text = FindTrainStationText(trackPositionRear, trackNodes[m_nCurTrackNode].t, trackNodes[numTrackNodes-1].t,
+			subway ? StationDist_S : StationDist, subway ? 4 : 3, &station);
+		if(text != TRAIN_STATION_TEXT_NONE){
+			wchar space[2];
+			AsciiToUnicode(" ", space);
+			UnicodeStrcpy(TrainStationText, TheText.Get(text == TRAIN_STATION_TEXT_NEXT ? "TRA_NEX" : "TRA_CUR"));
+			UnicodeStrcat(TrainStationText, space);
+			UnicodeStrcat(TrainStationText, TheText.Get(subway ? SubwayStationTextKeys[station] : ElStationTextKeys[station]));
+			TrainStationTextFrame = CTimer::GetFrameCounter();
+		}
+	}
 
 	// Now same again for the front
 	float trackPositionFront = trackPositionRear + 20.0f;
@@ -385,6 +445,33 @@ CTrain::TrainHitStuff(CPtrList &list)
 		if(phys != this && Abs(this->GetPosition().z - phys->GetPosition().z) < 1.5f)
 			phys->bHitByTrain = true;
 	}
+#endif
+}
+
+// Draws the text that ProcessControl selected in this frame, with the PS2 0x323430 font state (PSP 480x272 HUD space).
+void
+CTrain::DrawStationText(void)
+{
+#ifdef GTA_TRAIN
+	if(TrainStationTextFrame != CTimer::GetFrameCounter())
+		return;
+
+	CFont::SetJustifyOff();
+	CFont::SetPropOn();
+	CFont::SetBackgroundOff();
+	if(FrontEndMenuManager.m_PrefsLanguage == CMenuManager::LANGUAGE_SPANISH)
+		CFont::SetScale(PSP_SCREEN_SCALE_X(0.36f), PSP_SCREEN_SCALE_Y(0.8448f));
+	else
+		CFont::SetScale(PSP_SCREEN_SCALE_X(0.45f), PSP_SCREEN_SCALE_Y(0.8448f));
+	CFont::SetWrapx(SCREEN_WIDTH);
+	CFont::SetRightJustifyOn();
+	CFont::SetRightJustifyWrap(0.0f);
+	CFont::SetBackGroundOnlyTextOff();
+	CFont::SetDropShadowPosition(2);
+	CFont::SetDropColor(CRGBA(0, 0, 0, 255));
+	CFont::SetFontStyle(FONT_BANK);
+	CFont::SetColor(CRGBA(255, 255, 255, 255));
+	CFont::PrintStringFromBottom(PSP_SCREEN_SCALE_FROM_RIGHT(10.0f), PSP_SCREEN_SCALE_FROM_BOTTOM(4.0f), TrainStationText);
 #endif
 }
 
