@@ -2,8 +2,8 @@
 """Regression test: no weapon switch while the camera flash runs
 (CSpecialFX::bSnapShotActive), as PS2 CPlayerPed::ProcessWeaponSwitch does
 at 0x34c4ac. Without it the last photo of "See the Sight Before your Flight"
-switched the empty camera to the sniper rifle, and the fire button that
-CWeapon::Fire's pad clear made "just down" again fired a sniper shot.
+switched the empty camera to the sniper rifle on the next frame, and
+PlayerControlM16 fired it because the fire button was still held.
 
 Extracts the switchDetectDone block of CPlayerPed::ProcessWeaponSwitch from
 stories/src/peds/PlayerPed.cpp into cpp/snapshot_weapon_switch.cpp.
