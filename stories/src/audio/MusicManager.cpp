@@ -286,6 +286,10 @@ cMusicManager::PlayerInCar()
 	if (vehicle->GetStatus() == STATUS_WRECKED)
 		return FALSE;
 
+	// PS2 0x16a050: the train has no radio.
+	if (vehicle->GetModelIndex() == MI_TRAIN)
+		return FALSE;
+
 	return TRUE;
 }
 
