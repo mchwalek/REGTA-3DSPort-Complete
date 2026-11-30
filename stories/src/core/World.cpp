@@ -2075,6 +2075,13 @@ CWorld::Process(void)
 					movingPed->GetMatrix().UpdateRW();
 					movingPed->UpdateRwFrame();
 				}
+			} else if(movingPed->IsObject()) {
+				CObject *movingObj = (CObject *)node->item;
+				if(movingObj->m_pAttachedTo) {
+					movingObj->PositionAttachedObject();
+					movingObj->GetMatrix().UpdateRW();
+					movingObj->UpdateRwFrame();
+				}
 			}
 		}
 		CMessages::Process();

@@ -83,6 +83,8 @@ public:
 	int16 m_nRefModelIndex;
 	CEntity *m_pCurSurface;
 	CEntity *m_pCollidingEntity;
+	CEntity *m_pAttachedTo;
+	CVector m_vecAttachOffset;
 	int8 m_colour1, m_colour2;
 
 	static int16 nNoTempObjects;
@@ -108,6 +110,9 @@ public:
 	void RefModelInfo(int32 modelId);
 	void Init(void);
 	bool CanBeDeleted(void);
+	void AttachObjectToEntity(CEntity *entity, const CVector &offset);
+	void DettachObjectFromEntity(void);
+	void PositionAttachedObject(void);
 
 	static void DeleteAllMissionObjects();
 	static void DeleteAllTempObjects();

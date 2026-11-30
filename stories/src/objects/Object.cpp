@@ -80,6 +80,7 @@ CObject::CObject(void)
 	//	bIsStreetLight = false;		// duplicate
 	m_pCurSurface = nil;
 	m_pCollidingEntity = nil;
+	m_pAttachedTo = nil;
 	m_nBeachballBounces = 0;
 	bIsStreetLight = false;
 	m_area = AREA_EVERYWHERE;
@@ -119,11 +120,17 @@ CObject::~CObject(void)
 
 	if (ObjectCreatedBy == TEMP_OBJECT && nNoTempObjects != 0)
 		nNoTempObjects--;
+
+	if (m_pAttachedTo)
+		m_pAttachedTo->CleanUpOldReference(&m_pAttachedTo);
 }
 
 void
 CObject::ProcessControl(void)
 {
+	// CWorld::Process moves an attached object after its vehicle (PS2 0x2202c8).
+	if (m_pAttachedTo)
+		return;
 	CVector point, impulse;
 	if (m_nCollisionDamageEffect)
 		ObjectDamage(m_fDamageImpulse);
@@ -815,6 +822,7 @@ CObject::Init(void)
 	bIsWeapon = false;
 	m_nCostValue = 0;
 	m_pCollidingEntity = nil;
+	m_pAttachedTo = nil;
 	CColPoint point;
 	CEntity *outEntity = nil;
 	const CVector& vecPos = GetMatrix().GetPosition();
@@ -849,6 +857,53 @@ CObject::CanBeDeleted(void)
 			return false;
 		default:
 			return true;
+	}
+}
+
+// COMMAND_ATTACH_OBJECT_TO_CAR (PS2 0x221b70).
+void
+CObject::AttachObjectToEntity(CEntity *entity, const CVector &offset)
+{
+	if (!entity)
+		return;
+	m_pAttachedTo = entity;
+	m_pAttachedTo->RegisterReference(&m_pAttachedTo);
+	m_vecAttachOffset = offset;
+	m_pCollidingEntity = entity;
+	if (GetIsStatic()) {
+		SetIsStatic(false);
+		AddToMovingList();
+	}
+	PositionAttachedObject();
+}
+
+// COMMAND_DETACH_OBJECT_FROM_CAR (PS2 0x221c30).
+void
+CObject::DettachObjectFromEntity(void)
+{
+	if (m_pAttachedTo)
+		m_pAttachedTo->CleanUpOldReference(&m_pAttachedTo);
+	m_pCollidingEntity = nil;
+	m_pAttachedTo = nil;
+}
+
+// PS2 0x221c40. CWorld::Process calls this after the vehicles move.
+void
+CObject::PositionAttachedObject(void)
+{
+	if (!m_pAttachedTo)
+		return;
+
+	CMatrix targetMat;
+	targetMat = m_pAttachedTo->GetMatrix();
+	targetMat.GetPosition() += Multiply3x3(m_pAttachedTo->GetMatrix(), m_vecAttachOffset);
+	GetMatrix() = targetMat;
+	RemoveAndAdd();
+
+	if (m_pAttachedTo->IsVehicle() || m_pAttachedTo->IsObject()) {
+		CPhysical *attachedTo = (CPhysical *)m_pAttachedTo;
+		m_vecMoveSpeed = attachedTo->m_vecMoveSpeed;
+		m_vecTurnSpeed = attachedTo->m_vecTurnSpeed;
 	}
 }
 

@@ -140,7 +140,8 @@ int8 CRunningScript::ProcessCommands1600To1699(int32 command)
 		CVehicle* pVehicle = CPools::GetVehiclePool()->GetAt(GET_INTEGER_PARAM(1));
 		script_assert(pVehicle);
 		CVector offset = GET_VECTOR_PARAM(2);
-		// pObject->AttachObjectToEntity(pVehicle, offset);
+		if (pObject)
+			pObject->AttachObjectToEntity(pVehicle, offset);
 		return 0;
 	}
 	case COMMAND_DETACH_OBJECT_FROM_CAR:
@@ -148,8 +149,8 @@ int8 CRunningScript::ProcessCommands1600To1699(int32 command)
 		CollectParameters(&m_nIp, 1);
 		CObject* pObject = CPools::GetObjectPool()->GetAt(GET_INTEGER_PARAM(0));
 		script_assert(pObject);
-		// if (pObject && pObject->m_pAttachedTo)
-		//	pObject->DettachObjectFromEntity();
+		if (pObject && pObject->m_pAttachedTo)
+			pObject->DettachObjectFromEntity();
 		return 0;
 	}
 	case COMMAND_SET_PAD_STICKS_MULTIPLIER:
