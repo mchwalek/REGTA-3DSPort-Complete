@@ -46,7 +46,12 @@ CCullZones::Update(void)
 		CurrentFlags_Camera = FindAttributesForCoors(TheCamera.GetGameCamPosition(), nil);
 		invisible = (CurrentFlags_Camera & ATTRZONE_SUBWAYVISIBLE) == 0;
 		if(invisible != bCurrentSubwayIsInvisible){
-			MarkSubwayAsInvisible(!invisible);
+			// PS2 0x352590: a camera below z 5 is underground, so keep the subway drawn.
+			// The CULL.IPL zones do not cover the whole Shoreside Vale station.
+			if(TheCamera.GetGameCamPosition().z < 5.0f)
+				MarkSubwayAsInvisible(true);
+			else
+				MarkSubwayAsInvisible(!invisible);
 			bCurrentSubwayIsInvisible = invisible;
 		}
 		break;

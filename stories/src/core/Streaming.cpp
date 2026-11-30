@@ -2101,6 +2101,13 @@ CStreaming::LoadBigBuildingsWhenNeeded(void)
 	if(CTheZones::m_CurrLevel == LEVEL_GENERIC || 
 	   CTheZones::m_CurrLevel == CGame::currLevel)
 		return;
+#ifdef _3DS
+	// PS2 (0x18b760) also swaps to the subway level. It then loads the
+	// stations from UNDERG.LVZ (0x1fdce0). This port has no subway world.
+	// The stations are island buildings, so keep the island loaded.
+	if(CTheZones::m_CurrLevel == LEVEL_UNDERGROUND)
+		return;
+#endif
 
 	CTimer::Suspend();
 	CGame::currLevel = CTheZones::m_CurrLevel;
