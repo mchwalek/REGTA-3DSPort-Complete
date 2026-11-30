@@ -13,7 +13,10 @@ themselves stay open and untouched on GitHub.
 ## Steps
 
 1. `git status --short`. Stop and ask if there are uncommitted changes.
-2. `git checkout main && git pull --ff-only origin main`.
+2. `git checkout main && git pull --ff-only origin main`. If another
+   checkout holds `main`, or you must not switch the current checkout, use
+   `git fetch origin main:main`. It fast-forwards the local `main` without a
+   checkout. It fails if the update is not a fast-forward.
 3. `git checkout -b release/YYYY-MM-DD` (today's date). If it exists, add
    `-2`, `-3`, ... The `relcs-YYYYMMDD-HHMMSS` tags are build snapshots, not
    releases.
@@ -27,6 +30,13 @@ themselves stay open and untouched on GitHub.
    `git merge --no-ff --no-edit origin/<headRefName>`. On a conflict,
    `git merge --abort` and report which PRs collide. Never resolve it
    silently.
+   A PR branch can get new commits after you merge it. Before each build,
+   run `git fetch origin` and check every PR head:
+   ```sh
+   git merge-base --is-ancestor origin/<headRefName> HEAD || echo "behind: <headRefName>"
+   ```
+   For a branch that is behind, merge it again with `--no-ff`. A build from
+   the old merge does not contain the new commits.
 6. Verify:
    ```sh
    python3 -m unittest discover -s scripts/tests -p 'test_*.py'

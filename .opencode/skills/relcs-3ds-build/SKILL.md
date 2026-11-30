@@ -46,8 +46,21 @@ which relinks the ELF/map/lst/3dsx even with no source changes.
 `scripts/build-debug.sh` is just `DEBUGMENU=1 scripts/build.sh relcs`: it
 compiles in the pad-driven debug menu with mission select (toggle:
 R + B + D-pad Up). It has no logging of its own. It writes the same
-`stories/build/relcs.elf`/`.3dsx` as a release build, so copy the ELF
-elsewhere if you need it later for crash symbolization or comparison.
+`stories/build/relcs.elf`/`.3dsx` as a release build. The next build
+overwrites both files.
+
+After each debug build, copy both files and put the short commit hash in the
+names:
+
+```sh
+h=$(git rev-parse --short HEAD)
+mkdir -p /tmp/opencode/builds
+cp stories/build/relcs.elf  /tmp/opencode/builds/relcs-debug-$h.elf
+cp stories/build/relcs.3dsx /tmp/opencode/builds/relcs-debug-$h.3dsx
+```
+
+A crash dump is only readable with the ELF of the same build. The hash in the
+name tells you which ELF matches the build on the console.
 
 ## THE FLAG-CONSISTENCY TRAP
 
@@ -191,6 +204,13 @@ $WORKSPACE_ROOT/hosttools/3dslink -a <3DS-LAN-IP> stories/build/relcs.3dsx
 
 "Connection to <ip> failed" means that the console is not in Homebrew
 Launcher. Ask the user to open it, then send again.
+
+Before you send again, run `ping -c 2 -W 2 <ip>`. If it prints "Destination
+Host Unreachable", the console is asleep, off Wi-Fi, or has a new DHCP
+address. A new send fails in the same way. Ask the user for the IP that the
+Homebrew Launcher network loader shows (press Y), and send only after the
+ping succeeds. Do not trust a TCP probe of port 17491 from WSL. It can report
+the port as open when the console is unreachable.
 
 **Write down the commit that each deployed build came from** (`git log -1
 --format='%h %ci'` at build time). Release branches get several builds a day,
