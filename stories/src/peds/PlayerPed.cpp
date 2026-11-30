@@ -26,6 +26,7 @@
 #include "PedPlacement.h"
 #include "VarConsole.h"
 #include "SaveBuf.h"
+#include "SpecialFX.h"
 
 #define PAD_MOVE_TO_GAME_WORLD_MOVE 60.0f
 
@@ -939,7 +940,12 @@ spentAmmoCheck:
 
 switchDetectDone:
 	if (m_nSelectedWepSlot != m_currentWeapon) {
-		if (m_nPedState != PED_ATTACK && m_nPedState != PED_AIM_GUN && m_nPedState != PED_FIGHT) {
+		/* PS2 0x34c4ac: do not change the weapon while the camera flash
+		 * runs. After the last photo the camera has no ammo, and the check
+		 * above selects the next weapon, for example the sniper rifle. If
+		 * the fire button is still held, PlayerControlM16 fires that weapon
+		 * on the same frame. */
+		if (m_nPedState != PED_ATTACK && m_nPedState != PED_AIM_GUN && m_nPedState != PED_FIGHT && !CSpecialFX::bSnapShotActive) {
 			RemoveWeaponAnims(m_currentWeapon, -1000.0f);
 			MakeChangesForNewWeapon(m_nSelectedWepSlot);
 		}
