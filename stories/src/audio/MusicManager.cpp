@@ -286,8 +286,12 @@ cMusicManager::PlayerInCar()
 	if (vehicle->GetStatus() == STATUS_WRECKED)
 		return FALSE;
 
-	// PS2 0x16a050: the train has no radio.
-	if (vehicle->GetModelIndex() == MI_TRAIN)
+	// PS2 0x16a050: no radio in a Rhino or a train.
+	if (vehicle->GetModelIndex() == MI_RHINO || vehicle->GetModelIndex() == MI_TRAIN)
+		return FALSE;
+
+	// PS2 0x16a050: no radio while the player is flung into the air or off a bike.
+	if (FindPlayerPed()->bKnockedUpIntoAir || FindPlayerPed()->bKnockedOffBike)
 		return FALSE;
 
 	return TRUE;
@@ -1356,6 +1360,27 @@ cMusicManager::SetStripClubTrackPos(uint8 scriptObject)
 	}
 }
 
+static const char *
+GetRadioNameKey(int track)
+{
+	switch (track) {
+	case WILDSTYLE: return "FEA_FM0";
+	case FLASH_FM: return "FEA_FM1";
+	case KCHAT: return "FEA_FM2";
+	case FEVER: return "FEA_FM3";
+	case V_ROCK: return "FEA_FM4";
+	case VCPR: return "FEA_FM5";
+	case RADIO_ESPANTOSO: return "FEA_FM6";
+	case EMOTION: return "FEA_FM7";
+	case WAVE: return "FEA_FM8";
+	case LCFR: return "FEA_FM9";
+	}
+	// PS2 0x16aafc: tracks 10-22 show "RADIO OFF"; police, taxi and the rest show no name.
+	if (track >= RADIO_OFF && track < STREAMED_SOUND_AMBSIL_AMBIENT)
+		return "FEA_NON";
+	return nil;
+}
+
 void
 cMusicManager::DisplayRadioStationName()
 {
@@ -1409,21 +1434,12 @@ cMusicManager::DisplayRadioStationName()
 #else
 				track = m_nFrontendTrack;
 #endif
-			wchar* string = nil;
-			switch (track) {
-			case WILDSTYLE: string = TheText.Get("FEA_FM0"); break;
-			case FLASH_FM: string = TheText.Get("FEA_FM1"); break;
-			case KCHAT: string = TheText.Get("FEA_FM2"); break;
-			case FEVER: string = TheText.Get("FEA_FM3"); break;
-			case V_ROCK: string = TheText.Get("FEA_FM4"); break;
-			case VCPR: string = TheText.Get("FEA_FM5"); break;
-			case RADIO_ESPANTOSO: string = TheText.Get("FEA_FM6"); break;
-			case EMOTION: string = TheText.Get("FEA_FM7"); break;
-			case WAVE: string = TheText.Get("FEA_FM8"); break;
-			case LCFR: string = TheText.Get("FEA_FM9"); break;
-			case RADIO_OFF: string = TheText.Get("FEA_NON"); break;
-			default: string = TheText.Get("FEA_NON"); break;
-			};
+			const char *key = GetRadioNameKey(track);
+			if (key == nil) {
+				pCurrentStation = nil;
+				return;
+			}
+			wchar* string = TheText.Get(key);
 
 			if (pCurrentStation != string) {
 				pCurrentStation = string;

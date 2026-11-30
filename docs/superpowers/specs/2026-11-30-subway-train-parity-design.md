@@ -55,8 +55,8 @@ on foot when `cMusicManager::PlayerInCar` (`0x16a050`) returns false.
 - the ped state is `PED_DRAG_FROM_CAR`, `PED_EXIT_CAR` or `PED_ARRESTED`;
 - the vehicle status is `STATUS_WRECKED`;
 - the vehicle model is 0xa2 (162, `MI_RHINO`) or 0xc5 (197, `MI_TRAIN`);
-- two ped flag bits are set (`+0x198 & 0x1000000`, `+0x1a0 & 8`) that have
-  not been identified.
+- two ped flag bits are set (`+0x198 & 0x1000000`, `+0x1a0 & 8`). Section 5
+  identifies them.
 
 **reLCS.** `cMusicManager::PlayerInCar`
 (`stories/src/audio/MusicManager.cpp:275`) has the first three checks but not
@@ -181,6 +181,64 @@ positions (`ReadAndInterpretTrackFile`, ref at `0x322e94`) and for the text
 **Change.** Set `StationDist_S` to the PS2 values. Subway stops move by up to
 3.5 m to where PS2 stops, and the text windows line up with them.
 
+## 5. Rest of `PlayerInCar`
+
+Follow-up to section 2. The PS2 function (`0x16a050`) returns false in three
+more cases that reLCS lacks.
+
+**Rhino.** The vehicle model is 0xa2 (162, `MI_RHINO`; the value is the same
+in reLCS's enum). reLCS already lists the Rhino in `UsesPoliceRadio`, so the
+radio can be used there, but PS2 never treats the player as in the vehicle.
+
+**Ped flags.** The `CPed` bit-field in `stories/src/peds/Ped.h` starts at
+`0x194` on PS2 (its own comment, and `bCanAttackPlayerWithCops` at `0x1a1`
+bit 0 confirms it). Counting bits:
+
+- `+0x198 & 0x1000000` is byte `0x19b` bit 0, which is `bKnockedUpIntoAir`;
+- `+0x1a0 & 8` is byte `0x1a0` bit 3, which is `bKnockedOffBike`.
+
+Both belong to the player ped (`FindPlayerPed`, `0x107368`). While Toni is
+thrown into the air or off a bike, the radio state is "on foot".
+
+**Change.** `PlayerInCar` also returns `FALSE` when the vehicle is
+`MI_RHINO`, or when the player has `bKnockedUpIntoAir` or `bKnockedOffBike`
+set.
+
+## 6. Station name text in police and taxi vehicles
+
+**Symptom.** In a police car (or Rhino, Barracks, police helicopter, any
+vehicle with a siren, or the taxi after the Debbie Harry mission) the text
+"RADIO OFF" shows at the top of the screen after Toni gets in. These vehicles
+play a fixed radio and the player cannot change it.
+
+**reLCS.** `cMusicManager::DisplayRadioStationName`
+(`MusicManager.cpp:1360`) switches on the frontend track. Stations 0-9 get
+`FEA_FM0`-`FEA_FM9`. `RADIO_OFF` and the `default` case both get `FEA_NON`
+("RADIO OFF"). For these vehicles `GetCarTuning` returns
+`STREAMED_SOUND_RADIO_POLICE` (24) or `STREAMED_SOUND_RADIO_TAXI` (25), so the
+`default` case prints "RADIO OFF". The track value `NO_TRACK` does the same.
+
+**PS2.** The only reference to the `FEA_NON` string is in the display code at
+`0x16aafc`, which is reached from a 66-entry jump table (`0x3aca00`, indexed by
+the frontend track, `0x16a668`):
+
+| Track | PS2 does |
+|---|---|
+| 0-9 | station name |
+| 10-22 (`RADIO_OFF` and ambient tracks) | `FEA_NON` |
+| 23 and above (police 24, taxi 25, news, cutscene, `NO_TRACK`) | nothing |
+
+Track 65 (`STREAMED_SOUND_MISSION_COMPLETED`) has its own entry, which
+prints no name either.
+
+**Change.** `DisplayRadioStationName` shows `FEA_NON` only for tracks 10-22.
+For every other track outside 0-9 it draws nothing and clears the cached
+string, so the text shows again when the track changes back. The key lookup
+moves to a small static function so a test can run it.
+
+Track 23 in reLCS is `STREAMED_SOUND_AMBSIL_AMBIENT`. PS2 prints nothing for
+it. The change follows PS2.
+
 ## Testing
 
 No hardware run is possible in this session. Tests are compiled harnesses in
@@ -194,6 +252,10 @@ No hardware run is possible in this session. Tests are compiled harnesses in
   - station 0 after wrapping past the last node.
 - **Radio:** extract `cMusicManager::PlayerInCar` and check that a train
   returns false and a car still returns true.
+- **Radio, section 5:** also check that the Rhino, `bKnockedUpIntoAir` and
+  `bKnockedOffBike` give false.
+- **Station name:** extract the key lookup and check tracks 0-9, 10-22 and
+  the police, taxi, 23 and `NO_TRACK` cases.
 - **Invariant:** extract `RestorePlayerVehicleInvariant` and check that a
   train passenger keeps his state and animations, and a car passenger with no
   seat animation is still repaired.
@@ -214,10 +276,9 @@ Then build with `scripts/build.sh relcs` and run the full Python suite and
   it a train pose — PS2 has no such repair and adds no train seat animation —
   cost if wrong: a cutscene that leaves Toni in a train in a bad state is no
   longer repaired; no such cutscene is known.
-- Ruling: check `MI_TRAIN` in `PlayerInCar`, as PS2 does, and do not add the
-  `MI_RHINO` check or the two unknown ped flags — the card only covers trains,
-  and the flags are not identified — cost if wrong: the Rhino keeps its radio
-  until a follow-up ports that check.
+- Ruling: check `MI_TRAIN` in `PlayerInCar`, as PS2 does. The card only
+  covers trains. The `MI_RHINO` check and the two ped flags were left for a
+  follow-up, which section 5 now covers.
 - Ruling: zero only the stick values used for yaw and pitch speed, keep
   `stickActive` and the force-behind button live — that is where PS2 applies
   the gate — cost if wrong: whiskers stay off while the stick is held in a
@@ -232,3 +293,11 @@ Then build with `scripts/build.sh relcs` and run the full Python suite and
 - Ruling: adopt PS2's `StationDist_S` — the track data is the same as PS2's,
   so only the table differs — cost if wrong: subway stops shift by up to
   3.5 m; one line to revert.
+- Ruling: map the two PS2 ped flags to `bKnockedUpIntoAir` and
+  `bKnockedOffBike` from the bit offsets in `Ped.h` — the header's `0x194`
+  base is confirmed by `bCanAttackPlayerWithCops` at `0x1a1` — cost if wrong:
+  the radio state changes in the wrong ped state; two lines to revert.
+- Ruling: print no name for tracks 23 and above, including
+  `STREAMED_SOUND_AMBSIL_AMBIENT` — that is what the PS2 jump table does —
+  cost if wrong: no "RADIO OFF" text in the one area that uses that ambient
+  track.
