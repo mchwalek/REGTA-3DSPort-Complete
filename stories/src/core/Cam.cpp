@@ -5021,6 +5021,9 @@ CCam::Process_FollowPed_Rotation(const CVector &CameraTarget, float TargetOrient
 	bool forceBehind = CPad::GetPad(0)->ForceCameraBehindPlayer();
 	// PS2 counts the force-behind button as stick input (suppresses whiskers).
 	bool stickActive = stickX != 0.0f || stickY != 0.0f || forceBehind;
+	// PS2 0x281f50: in a train, the stick does not turn the camera. The whisker flag above still reads it.
+	if(FindPlayerTrain())
+		stickX = stickY = 0.0f;
 
 	// Step 2a: whisker wall-steer. Five rays fanned across the view from just
 	// behind the pivot to last frame's Source; partial hits nudge the yaw away

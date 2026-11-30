@@ -46,6 +46,7 @@
 #include "Messages.h"
 #include "Darkel.h"
 #include "Garages.h"
+#include "Train.h"
 #include "MusicManager.h"
 #include "VisibilityPlugins.h"
 #include "NodeName.h"
@@ -1840,6 +1841,7 @@ Render2dStuff(void)
 	CMessages::Display();
 	CDarkel::DrawMessages();
 	CGarages::PrintMessages();
+	CTrain::DrawStationText();
 	CPad::PrintErrorMessage();
 	CFont::DrawFonts();
 #ifndef MASTER
